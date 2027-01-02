@@ -1,6 +1,8 @@
-# bongoDev homework: Git push -> GitHub Actions -> CloudFormation -> Ubuntu + Nginx
+
+# bongoDev homework: Git push -> GitHub Actions -> CloudFormation -> Delete Infrastructure
 # AWS access uses GitHub OIDC, NOT permanent AWS access keys.
-name: Deploy Ubuntu Nginx with CloudFormation
+
+name: Delete Ubuntu Nginx with CloudFormation
 
 on:
   push:
@@ -22,10 +24,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Validate and deploy infrastructure
+  delete:
+    name: Delete CloudFormation infrastructure
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     env:
       STACK_NAME: bongodev-github-iac-dev
       AWS_REGION: ${{ vars.AWS_REGION }}
@@ -39,30 +42,22 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-          role-session-name: bongodev-iac-lab
+          role-session-name: bongodev-iac-lab-delete
 
       - name: Confirm AWS identity
         run: aws sts get-caller-identity --query '{Account:Account,Arn:Arn}' --output json
 
-      - name: Validate CloudFormation template
-        run: aws cloudformation validate-template --template-body file://cloudformation.yaml --region "$AWS_REGION"
-
-      - name: Create or update CloudFormation stack
+      - name: Delete CloudFormation stack
         run: |
-          aws cloudformation deploy \
-            --template-file cloudformation.yaml \
+          aws cloudformation delete-stack \
             --stack-name "$STACK_NAME" \
-            --parameter-overrides Environment=dev \
-            --region "$AWS_REGION" \
-            --no-fail-on-empty-changeset
+            --region "$AWS_REGION"
 
-      - name: Print website and infrastructure outputs
+      - name: Wait for stack deletion
         run: |
-          aws cloudformation describe-stacks \
+          aws cloudformation wait stack-delete-complete \
             --stack-name "$STACK_NAME" \
-            --region "$AWS_REGION" \
-            --query 'Stacks[0].Outputs[*].[OutputKey,OutputValue]' \
-            --output table
+            --region "$AWS_REGION"
 
       - name: Lab completion message
-        run: echo 'The stack is deployed. EC2 User Data may need additional minutes to install Nginx.'
+        run: echo 'CloudFormation stack and its eligible resources have been deleted successfully.'
